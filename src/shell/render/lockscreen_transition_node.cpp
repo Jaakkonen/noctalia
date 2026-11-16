@@ -19,6 +19,7 @@ void LockscreenTransitionNode::draw(RenderBackend& backend, const CustomDrawCont
           .quadHeight = context.height,
           .progress = m_progress,
           .opacity = context.opacity,
+          .dim = m_dim,
           .params = m_params,
           .transform = context.transform,
       }

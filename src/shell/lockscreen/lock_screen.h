@@ -55,6 +55,9 @@ public:
   bool lock();
   void primeDesktopCaptures();
   void clearPrimedDesktopCaptures();
+  /// The primed captures are on screen under an overlay of this black opacity (the idle
+  /// fade). The next lock enters from that dimmed frame instead of the bright desktop.
+  void setEntryCoverDim(float dim);
   void unlock();
   void onOutputChange();
   void onFontChanged();
@@ -182,6 +185,8 @@ private:
   bool m_locked = false;
   bool m_lockStarting = false;
   bool m_desktopCapturesPrimed = false;
+  float m_entryCoverDim = 0.0F;
+  float m_lockEntryDim = 0.0F;
   std::uint64_t m_desktopCaptureGeneration = 0;
   bool m_lockDeferred = false;
   bool m_transitionSuppressed = false;

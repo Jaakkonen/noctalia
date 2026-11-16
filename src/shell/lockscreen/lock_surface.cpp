@@ -887,11 +887,13 @@ bool LockSurface::usesDesktopCaptureBackground() const noexcept {
 }
 
 void LockSurface::configureTransition(
-    std::optional<LockscreenTransitionKind> transition, const LockscreenTransitionParams& params, float durationMs
+    std::optional<LockscreenTransitionKind> transition, const LockscreenTransitionParams& params, float durationMs,
+    float entryDim
 ) {
   invalidateSleepFrame();
   cancelTransitionAnimation();
   m_transitionParams = params;
+  m_entryCoverDim = std::clamp(entryDim, 0.0F, 1.0F);
   m_transitionDurationMs = std::max(0.0F, durationMs);
   m_transitionProgress = 1.0F;
   m_enterTransitionRequested = false;
@@ -1220,6 +1222,10 @@ void LockSurface::syncTransitionCover() {
   if (!visible) {
     return;
   }
+  const bool exiting = m_transitionPhase == TransitionPhase::Exiting
+      || m_transitionPhase == TransitionPhase::ExitEndpoint
+      || m_transitionPhase == TransitionPhase::ExitComplete;
+  m_transitionCover->setDim(exiting ? 0.0F : m_entryCoverDim);
   m_transitionCover->setTransition(m_transition, m_transitionProgress, m_transitionParams);
 }
 

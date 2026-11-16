@@ -203,6 +203,9 @@ bool LockScreen::lock() {
 
   m_lockStarting = true;
 
+  // Only primed captures can sit under the idle fade; a fresh capture already shows the screen as is.
+  m_lockEntryDim = m_desktopCapturesPrimed ? m_entryCoverDim : 0.0F;
+  m_entryCoverDim = 0.0F;
   if (m_desktopCapturesPrimed) {
     m_desktopCapturesPrimed = false;
   } else {
@@ -1025,9 +1028,12 @@ void LockScreen::primeDesktopCaptures() {
 
 void LockScreen::clearPrimedDesktopCaptures() { invalidateDesktopCaptures(); }
 
+void LockScreen::setEntryCoverDim(float dim) { m_entryCoverDim = std::clamp(dim, 0.0F, 1.0F); }
+
 void LockScreen::invalidateDesktopCaptures() {
   ++m_desktopCaptureGeneration;
   m_desktopCapturesPrimed = false;
+  m_entryCoverDim = 0.0F;
   m_desktopCaptures.clear();
 }
 
@@ -1320,7 +1326,7 @@ void LockScreen::createInstance(const WaylandOutput& output) {
   }
   const std::optional<LockscreenTransitionKind> transition =
       m_activeTransition.has_value() ? std::optional{renderTransitionKind(*m_activeTransition)} : std::nullopt;
-  surface->configureTransition(transition, m_transitionParams, m_transitionDurationMs);
+  surface->configureTransition(transition, m_transitionParams, m_transitionDurationMs, m_lockEntryDim);
   surface->setSleepReadyCallback([this] { handleSleepReady(); });
   surface->setTransitionCallback([this] { handleTransitionStateChanged(); });
   surface->setOnLogin([this] { tryAuthenticate(); });

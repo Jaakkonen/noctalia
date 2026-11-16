@@ -859,7 +859,11 @@ void Application::initNotificationAndOsd() {
         // Keep the overlay only when handing off to Noctalia's lock screen (avoids a flash).
         // External lockers never take ownership; deferred hide also races with suspend.
         const bool handoffToLockScreen = !userCancelled && willLockSession && m_configService.isLockScreenEnabled();
-        if (!handoffToLockScreen) {
+        if (handoffToLockScreen) {
+          // The overlay has faded to opaque black over the primed snapshot; the lock
+          // surface must enter from that frame, or the bright desktop flashes first.
+          m_lockScreen.setEntryCoverDim(1.0F);
+        } else {
           m_idleGraceOverlay.hide();
           m_lockScreen.clearPrimedDesktopCaptures();
         }
