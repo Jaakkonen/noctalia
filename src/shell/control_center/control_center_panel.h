@@ -97,7 +97,7 @@ public:
   bool deferExternalRefresh() const override;
   bool deferPointerRelayout() const override;
   float preferredWidth() const override;
-  float preferredHeight() const override { return scaled(520.0F); }
+  float preferredHeight() const override;
   PanelPlacement panelPlacement() const noexcept override;
   bool showsSidebar() const noexcept { return m_showSidebar; }
 

@@ -300,6 +300,7 @@ default_lead_minutes = 10       # used for events with no reminder of their own;
 all_day_digest_time  = "09:00"  # one notification listing today's all-day events; "" disables it
 
 [control_center]
+height                      = 520           # preferred logical height (520–2160), limited to the screen
 show_avatar_border          = true          # disable to hide the accent ring around the avatar
 
 # Calendar tab of the control center.

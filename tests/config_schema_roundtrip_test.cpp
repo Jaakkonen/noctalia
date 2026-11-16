@@ -27,6 +27,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 
 using namespace noctalia::config::schema;
 
@@ -445,6 +446,7 @@ location = "https://example.invalid/bad"
     c.battery.warningThreshold = 15;
     c.battery.deviceThresholds = {{"BAT0", 10}, {"hidpp:1", 25}};
     c.bluetooth.connectWhenEnabled = true;
+    c.controlCenter.height = 1000;
     c.controlCenter.sidebarMode = ControlCenterSidebarMode::Full;
     c.controlCenter.sidebarSectionMode = ControlCenterSidebarMode::None;
     c.controlCenter.calendarTab.showEventsCard = false;
@@ -654,6 +656,15 @@ location = "https://example.invalid/bad"
       Diagnostics d;
       readInto(t, r, calendarRemindersSchema(), "calendar.reminders", d);
       TEST_CHECK(r.defaultLeadMinutes == 1440);
+    }
+    // control_center.height clamps to its range; an absent key keeps the 520 default.
+    for (const auto& [text, expected] :
+         {std::pair{"", 520}, std::pair{"height = 0", 520}, std::pair{"height = 1000", 1000},
+          std::pair{"height = 9999", 2160}}) {
+      ControlCenterConfig controlCenter;
+      Diagnostics diagnostics;
+      readInto(toml::parse(text), controlCenter, controlCenterSchema(), "control_center", diagnostics);
+      TEST_CHECK(controlCenter.height == expected);
     }
     // sound_volume above the max clamps to 1.0.
     {
