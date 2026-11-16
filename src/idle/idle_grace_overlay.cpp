@@ -82,6 +82,15 @@ void IdleGraceOverlay::hide() {
   destroySurfaces();
 }
 
+float IdleGraceOverlay::opacity(wl_output* output) const {
+  for (const auto& inst : m_instances) {
+    if (inst->output == output && inst->dim != nullptr) {
+      return inst->dim->opacity();
+    }
+  }
+  return 0.0F;
+}
+
 void IdleGraceOverlay::ensureSurfaces() {
   if (m_wayland == nullptr || m_renderContext == nullptr) {
     return;

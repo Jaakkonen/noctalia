@@ -14,7 +14,7 @@ class Box;
 class RenderContext;
 class WaylandConnection;
 
-/// Fullscreen overlay layer: fades from transparent to the shell surface color, then signals completion.
+/// Fullscreen overlay layer: fades from transparent to black, then signals completion.
 /// Click-through so input still reaches the compositor and `ext_idle_notification_v1` can emit `resumed` during the
 /// fade.
 class IdleGraceOverlay {
@@ -28,11 +28,13 @@ public:
   void initialize(WaylandConnection& wayland, RenderContext* renderContext);
   void onOutputChange();
 
-  /// Shows overlay on all outputs and fades the fullscreen surface tint 0 → 1 over `fadeIn`. Invokes
+  /// Shows overlay on all outputs and fades the fullscreen black tint 0 → 1 over `fadeIn`. Invokes
   /// `onFadeComplete` once every output has finished fading (or immediately if there are no outputs).
   void show(std::chrono::milliseconds fadeIn, std::function<void()> onFadeComplete = {});
   /// Tears down overlay surfaces (running fade animations are cancelled).
   void hide();
+  /// How far `output` is faded to black, from the last animation frame; 0 when hidden there.
+  float opacity(wl_output* output) const;
 
 private:
   struct Instance {

@@ -21,6 +21,8 @@ void LockscreenTransitionCover::setTransition(
   m_transitionNode->setTransition(transition, progress, params);
 }
 
+void LockscreenTransitionCover::setDim(float dim) { m_transitionNode->setDim(dim); }
+
 void LockscreenTransitionCover::setSize(float width, float height) {
   Node::setSize(width, height);
   m_transitionNode->setFrameSize(width, height);

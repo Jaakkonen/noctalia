@@ -828,6 +828,9 @@ void Application::initNotificationAndOsd() {
       }
   );
   m_idleGraceOverlay.initialize(m_wayland, &m_renderContext);
+  // Primed desktop captures are taken before the idle fade starts, so a lock that uses them must
+  // enter from them darkened by the overlay still on screen, or the bright desktop flashes first.
+  m_lockScreen.setEntryCoverDimProvider([this](wl_output* output) { return m_idleGraceOverlay.opacity(output); });
   m_pluginIdleWatches.initialize(m_wayland);
   m_wayland.extension<ShellGlobals>().setIdleCapabilitiesReadyCallback([this] {
     m_idleManager.reload(m_configService.config().idle);

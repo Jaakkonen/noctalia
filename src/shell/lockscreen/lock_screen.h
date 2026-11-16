@@ -55,6 +55,9 @@ public:
   bool lock();
   void primeDesktopCaptures();
   void clearPrimedDesktopCaptures();
+  /// Sets the callback that reports how far an output is darkened over its primed desktop capture
+  /// (0 = not at all, 1 = black). A lock that uses primed captures enters from them darkened by that much.
+  void setEntryCoverDimProvider(std::function<float(wl_output*)> provider);
   void unlock();
   void onOutputChange();
   void onFontChanged();
@@ -114,7 +117,8 @@ private:
     std::unique_ptr<LockSurface> surface;
   };
 
-  void syncInstances();
+  // `entryDim` darkens the entry transition of the surfaces it creates; see setEntryCoverDimProvider().
+  void syncInstances(const std::function<float(wl_output*)>& entryDim = {});
   [[nodiscard]] bool captureDesktopSnapshots();
   void invalidateDesktopCaptures();
   bool shouldCaptureDesktop() const;
@@ -132,7 +136,7 @@ private:
   void applyWallpaperStyleToSurfaces();
   bool isInteractiveOutput(const WaylandOutput& output) const;
   std::string wallpaperPathForOutput(const std::string& connectorName) const;
-  void createInstance(const WaylandOutput& output);
+  void createInstance(const WaylandOutput& output, float entryDim);
   void chooseTransition();
   void handleTransitionStateChanged();
   void tryFinishAnimatedUnlock();
@@ -182,6 +186,7 @@ private:
   bool m_locked = false;
   bool m_lockStarting = false;
   bool m_desktopCapturesPrimed = false;
+  std::function<float(wl_output*)> m_entryCoverDimProvider;
   std::uint64_t m_desktopCaptureGeneration = 0;
   bool m_lockDeferred = false;
   bool m_transitionSuppressed = false;

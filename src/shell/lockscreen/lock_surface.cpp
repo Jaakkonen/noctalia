@@ -887,11 +887,13 @@ bool LockSurface::usesDesktopCaptureBackground() const noexcept {
 }
 
 void LockSurface::configureTransition(
-    std::optional<LockscreenTransitionKind> transition, const LockscreenTransitionParams& params, float durationMs
+    std::optional<LockscreenTransitionKind> transition, const LockscreenTransitionParams& params, float durationMs,
+    float entryDim
 ) {
   invalidateSleepFrame();
   cancelTransitionAnimation();
   m_transitionParams = params;
+  m_entryCoverDim = entryDim;
   m_transitionDurationMs = std::max(0.0F, durationMs);
   m_transitionProgress = 1.0F;
   m_enterTransitionRequested = false;
@@ -936,26 +938,34 @@ void LockSurface::startExitTransition() {
 
   cancelTransitionAnimation();
   syncTransitionCover();
+  // Before the enter transition has started, unlock is immediate as before; the desktop it reveals is bright.
   if (m_transitionProgress <= 0.0F) {
     m_transitionProgress = 0.0F;
+    m_entryCoverDim = 0.0F;
     m_transitionPhase = TransitionPhase::ExitEndpoint;
     syncTransitionCover();
     requestRedraw();
     return;
   }
 
+  // Unlock ends on the undimmed capture, which matches the desktop underneath. An unlock during the
+  // enter transition brightens a darkened cover along with the exit instead of in one step.
   m_transitionPhase = TransitionPhase::Exiting;
   syncTransitionCover();
-  const float durationMs = m_transitionDurationMs * m_transitionProgress;
+  const float fromProgress = m_transitionProgress;
+  const float fromDim = m_entryCoverDim;
+  const float durationMs = m_transitionDurationMs * fromProgress;
   m_transitionAnimation = m_animations.animateTimer(
-      m_transitionProgress, 0.0F, durationMs, Easing::EaseInOutCubic,
-      [this](float progress) {
-        m_transitionProgress = progress;
+      1.0F, 0.0F, durationMs, Easing::EaseInOutCubic,
+      [this, fromProgress, fromDim](float remaining) {
+        m_transitionProgress = fromProgress * remaining;
+        m_entryCoverDim = fromDim * remaining;
         syncTransitionCover();
       },
       [this] {
         m_transitionAnimation = 0;
         m_transitionProgress = 0.0F;
+        m_entryCoverDim = 0.0F;
         m_transitionPhase = TransitionPhase::ExitEndpoint;
         syncTransitionCover();
         requestRedraw();
@@ -1220,6 +1230,7 @@ void LockSurface::syncTransitionCover() {
   if (!visible) {
     return;
   }
+  m_transitionCover->setDim(m_entryCoverDim);
   m_transitionCover->setTransition(m_transition, m_transitionProgress, m_transitionParams);
 }
 
@@ -1247,6 +1258,8 @@ void LockSurface::beginEnterAnimation() {
       [this] {
         m_transitionAnimation = 0;
         m_transitionProgress = 1.0F;
+        // The cover is gone; a later unlock reveals the capture undimmed.
+        m_entryCoverDim = 0.0F;
         m_transitionPhase = TransitionPhase::EnterEndpoint;
         syncTransitionCover();
         requestRedraw();
@@ -2291,6 +2304,7 @@ void LockSurface::onGpuResourcesInvalidated() {
     notifyTransitionStateChanged();
   } else if (entryWasActive) {
     m_transitionPhase = TransitionPhase::Stable;
+    m_entryCoverDim = 0.0F;
     m_transitionProgress = 1.0F;
   }
 
@@ -2321,6 +2335,7 @@ void LockSurface::forceRepaintAfterResume() {
     notifyTransitionStateChanged();
   } else if (m_transitionPhase != TransitionPhase::Disabled && m_transitionPhase != TransitionPhase::ExitComplete) {
     m_transitionPhase = TransitionPhase::Stable;
+    m_entryCoverDim = 0.0F;
     m_transitionProgress = 1.0F;
   }
   syncTransitionCover();
