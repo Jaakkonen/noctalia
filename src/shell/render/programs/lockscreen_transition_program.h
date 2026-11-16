@@ -23,6 +23,7 @@ private:
   GLint m_transitionLoc = -1;
   GLint m_progressLoc = -1;
   GLint m_opacityLoc = -1;
+  GLint m_dimLoc = -1;
   GLint m_directionLoc = -1;
   GLint m_smoothnessLoc = -1;
   GLint m_centerLoc = -1;

@@ -37,11 +37,20 @@ public:
     markPaintDirty();
   }
 
+  void setDim(float dim) {
+    if (m_dim == dim) {
+      return;
+    }
+    m_dim = dim;
+    markPaintDirty();
+  }
+
   void draw(RenderBackend& backend, const CustomDrawContext& context) const override;
 
 private:
   TextureId m_texture;
   LockscreenTransitionKind m_transition = LockscreenTransitionKind::Fade;
   float m_progress = 0.0F;
+  float m_dim = 0.0F;
   LockscreenTransitionParams m_params;
 };

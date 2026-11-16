@@ -64,8 +64,11 @@ public:
   void setWallpaperCoverage(TextureCoverage coverage);
   void setWallpaperFillColor(Color fillColor);
   void setDesktopCapture(std::optional<ScreencopyImage> capture, bool useAsBackground);
+  /// `entryDim` darkens the captured desktop while entering, so the first lock frame can
+  /// match a dimmed screen (the idle fade overlay); unlock still reveals the undimmed capture.
   void configureTransition(
-      std::optional<LockscreenTransitionKind> transition, const LockscreenTransitionParams& params, float durationMs
+      std::optional<LockscreenTransitionKind> transition, const LockscreenTransitionParams& params, float durationMs,
+      float entryDim
   );
   void startEnterTransition();
   void suppressEntryTransition();
@@ -210,6 +213,7 @@ private:
   AnimationManager::Id m_transitionAnimation = 0;
   float m_transitionProgress = 1.0F;
   float m_transitionDurationMs = 1500.0F;
+  float m_entryCoverDim = 0.0F;
   float m_blurIntensity = 0.5F;
   float m_tintIntensity = 0.3F;
   ColorSpec m_tintColor = colorSpecFromRole(ColorRole::Surface);

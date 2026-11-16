@@ -32,6 +32,7 @@ uniform sampler2D u_texture;
 uniform float u_transition;
 uniform float u_progress;
 uniform float u_opacity;
+uniform float u_dim;
 uniform float u_direction;
 uniform float u_smoothness;
 uniform vec2 u_center;
@@ -40,6 +41,12 @@ uniform float u_stripe_count;
 uniform float u_angle;
 uniform float u_cell_size;
 varying vec2 v_texcoord;
+
+vec4 cover_texel(vec2 uv) {
+    vec4 texel = texture2D(u_texture, uv);
+    texel.rgb *= 1.0 - u_dim;
+    return texel;
+}
 
 vec2 hex_round(float q, float r) {
     float x = q;
@@ -234,7 +241,7 @@ vec4 crt_color(vec2 uv, float progress, float edge) {
     float mask = 1.0 - smoothstep(-edge, edge, dist);
 
     vec2 sample_uv = clamp((uv - 0.5) / vec2(scale_x, scale_y) + 0.5, 0.0, 1.0);
-    vec4 texel = texture2D(u_texture, sample_uv);
+    vec4 texel = cover_texel(sample_uv);
     vec3 color = mix(texel.rgb, vec3(1.0), whiten);
     float content = mask * dot_fade * texel.a;
     float glow = exp(-max(dist, 0.0) * 90.0) * whiten * dot_fade * 0.6;
@@ -284,7 +291,7 @@ void main() {
         return;
     }
 
-    vec4 texel = texture2D(u_texture, uv);
+    vec4 texel = cover_texel(uv);
     float alpha = texel.a * clamp(coverage * u_opacity, 0.0, 1.0);
     gl_FragColor = vec4(texel.rgb * alpha, alpha);
 }
@@ -306,6 +313,7 @@ void LockscreenTransitionProgram::ensureInitialized() {
   m_transitionLoc = glGetUniformLocation(id, "u_transition");
   m_progressLoc = glGetUniformLocation(id, "u_progress");
   m_opacityLoc = glGetUniformLocation(id, "u_opacity");
+  m_dimLoc = glGetUniformLocation(id, "u_dim");
   m_directionLoc = glGetUniformLocation(id, "u_direction");
   m_smoothnessLoc = glGetUniformLocation(id, "u_smoothness");
   m_centerLoc = glGetUniformLocation(id, "u_center");
@@ -321,6 +329,7 @@ void LockscreenTransitionProgram::ensureInitialized() {
       || m_transitionLoc < 0
       || m_progressLoc < 0
       || m_opacityLoc < 0
+      || m_dimLoc < 0
       || m_directionLoc < 0
       || m_smoothnessLoc < 0
       || m_centerLoc < 0
@@ -357,6 +366,7 @@ void LockscreenTransitionProgram::draw(const LockscreenTransitionDrawParams& par
   glUniform1f(m_transitionLoc, static_cast<float>(params.transition));
   glUniform1f(m_progressLoc, std::clamp(params.progress, 0.0F, 1.0F));
   glUniform1f(m_opacityLoc, std::clamp(params.opacity, 0.0F, 1.0F));
+  glUniform1f(m_dimLoc, std::clamp(params.dim, 0.0F, 1.0F));
   glUniform1f(m_directionLoc, params.params.direction);
   glUniform1f(m_smoothnessLoc, params.params.smoothness);
   glUniform2f(m_centerLoc, params.params.centerX, params.params.centerY);

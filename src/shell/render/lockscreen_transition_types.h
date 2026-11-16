@@ -40,6 +40,8 @@ struct LockscreenTransitionDrawParams {
   float quadHeight = 0.0F;
   float progress = 0.0F;
   float opacity = 1.0F;
+  // Darkens the captured desktop toward black (0 = unchanged, 1 = black).
+  float dim = 0.0F;
   LockscreenTransitionParams params{};
   Mat3 transform = Mat3::identity();
 };

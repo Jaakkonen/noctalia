@@ -203,6 +203,8 @@ bool LockScreen::lock() {
 
   m_lockStarting = true;
 
+  // Only primed captures can sit under the idle fade; a fresh capture already shows the screen as is.
+  const bool usePrimedCaptures = m_desktopCapturesPrimed;
   if (m_desktopCapturesPrimed) {
     m_desktopCapturesPrimed = false;
   } else {
@@ -250,7 +252,7 @@ bool LockScreen::lock() {
   clearSensitiveString(m_password);
   m_status = i18n::tr("lockscreen.waiting");
   m_statusIsError = false;
-  syncInstances();
+  syncInstances(usePrimedCaptures ? m_entryCoverDimProvider : std::function<float(wl_output*)>{});
   if (m_instances.empty()) {
     kLog.warn("no outputs available for lock screen");
     resetLockState();
@@ -940,7 +942,7 @@ void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
   self->m_pointerSurface = nullptr;
 }
 
-void LockScreen::syncInstances() {
+void LockScreen::syncInstances(const std::function<float(wl_output*)>& entryDim) {
   if (m_wayland == nullptr) {
     return;
   }
@@ -972,7 +974,7 @@ void LockScreen::syncInstances() {
     }
     const bool exists = std::ranges::contains(m_instances, output.name, &Instance::outputName);
     if (!exists) {
-      createInstance(output);
+      createInstance(output, entryDim ? entryDim(output.output) : 0.0F);
     }
   }
 
@@ -1024,6 +1026,10 @@ void LockScreen::primeDesktopCaptures() {
 }
 
 void LockScreen::clearPrimedDesktopCaptures() { invalidateDesktopCaptures(); }
+
+void LockScreen::setEntryCoverDimProvider(std::function<float(wl_output*)> provider) {
+  m_entryCoverDimProvider = std::move(provider);
+}
 
 void LockScreen::invalidateDesktopCaptures() {
   ++m_desktopCaptureGeneration;
@@ -1299,7 +1305,7 @@ void LockScreen::applyWallpaperStyleToSurfaces() {
   }
 }
 
-void LockScreen::createInstance(const WaylandOutput& output) {
+void LockScreen::createInstance(const WaylandOutput& output, float entryDim) {
   auto surface = std::make_unique<LockSurface>(*m_wayland, m_configService);
   surface->setRenderContext(m_renderContext);
   surface->setTextureCache(m_textureCache);
@@ -1320,7 +1326,7 @@ void LockScreen::createInstance(const WaylandOutput& output) {
   }
   const std::optional<LockscreenTransitionKind> transition =
       m_activeTransition.has_value() ? std::optional{renderTransitionKind(*m_activeTransition)} : std::nullopt;
-  surface->configureTransition(transition, m_transitionParams, m_transitionDurationMs);
+  surface->configureTransition(transition, m_transitionParams, m_transitionDurationMs, entryDim);
   surface->setSleepReadyCallback([this] { handleSleepReady(); });
   surface->setTransitionCallback([this] { handleTransitionStateChanged(); });
   surface->setOnLogin([this] { tryAuthenticate(); });
