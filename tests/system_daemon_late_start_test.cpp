@@ -1,4 +1,5 @@
 #include "dbus/bluetooth/bluetooth_agent.h"
+#include "dbus/bluetooth/bluetooth_service.h"
 #include "dbus/system_bus.h"
 #include "tests/test_check.h"
 
@@ -138,10 +139,45 @@ namespace {
     TEST_CHECK(manager.registrations == 3);
   }
 
+  std::unique_ptr<FakeDaemon> startBluez() {
+    auto bluez = std::make_unique<FakeDaemon>();
+    bluez->object("/").addObjectManager();
+    bluez->object("/org/bluez/hci0")
+        .addVTable(
+            sdbus::registerProperty("Powered").withGetter([] { return false; }),
+            sdbus::registerProperty("Discoverable").withGetter([] { return false; }),
+            sdbus::registerProperty("Pairable").withGetter([] { return true; })
+        )
+        .forInterface("org.bluez.Adapter1");
+    bluez->object("/org/bluez/hci0/dev_00_11_22_33_44_55")
+        .addVTable(sdbus::registerProperty("Address").withGetter([] { return std::string{"00:11:22:33:44:55"}; }))
+        .forInterface("org.bluez.Device1");
+    bluez->start("org.bluez");
+    return bluez;
+  }
+
+  void bluetoothServiceFollowsBluez() {
+    SystemBus bus;
+    BluetoothService service(bus, nullptr);
+    settle(bus);
+    TEST_CHECK(!service.state().adapterPresent);
+
+    auto bluez = startBluez();
+    waitFor(bus, [&] { return service.state().adapterPresent && service.devices().size() == 1; });
+
+    // A killed bluetoothd sends no InterfacesRemoved.
+    bluez.reset();
+    waitFor(bus, [&] { return !service.state().adapterPresent && service.devices().empty(); });
+
+    bluez = startBluez();
+    waitFor(bus, [&] { return service.state().adapterPresent && service.devices().size() == 1; });
+  }
+
 } // namespace
 
 int main() {
   watchNameOwnerFollowsOneName();
   bluetoothAgentFollowsBluez();
+  bluetoothServiceFollowsBluez();
   return 0;
 }

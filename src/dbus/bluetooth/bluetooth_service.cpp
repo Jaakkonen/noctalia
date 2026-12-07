@@ -264,6 +264,7 @@ namespace {
 struct BluetoothService::Impl {
   BluetoothService& self;
   SystemBus& bus;
+  sdbus::Slot bluezOwnerWatch;
   std::unique_ptr<sdbus::IProxy> root; // ObjectManager on "/"
   std::unique_ptr<sdbus::IProxy> adapter;
   std::unordered_map<std::string, std::unique_ptr<sdbus::IProxy>> objectProxies;
@@ -322,6 +323,19 @@ struct BluetoothService::Impl {
     if (devicesDirty) {
       self.emitDevices();
     }
+  }
+
+  // A stopped or killed bluetoothd does not always send InterfacesRemoved for what it exported.
+  void onBluezLeft() {
+    adapter.reset();
+    adapterPath.clear();
+    objectProxies.clear();
+    self.m_devices.clear();
+    self.m_localDeviceRequests.clear();
+    self.m_state = BluetoothState{};
+    self.cancelConnectPass();
+    self.emitState();
+    self.emitDevices();
   }
 
   void onInterfacesRemoved(const sdbus::ObjectPath& path, const std::vector<std::string>& interfaces) {
@@ -478,6 +492,15 @@ BluetoothService::BluetoothService(SystemBus& bus, UPowerService* upowerService)
       .call([this](const sdbus::ObjectPath& path, const std::vector<std::string>& interfaces) {
         m_impl->onInterfacesRemoved(path, interfaces);
       });
+  // BlueZ can start after the shell or restart under it: read everything again from each new owner.
+  m_impl->bluezOwnerWatch =
+      bus.watchNameOwner(kBluezBusName, [this](const std::string& /*oldOwner*/, const std::string& newOwner) {
+        if (newOwner.empty()) {
+          m_impl->onBluezLeft();
+        } else {
+          refresh();
+        }
+      });
 
   refresh();
 }
@@ -580,7 +603,7 @@ void BluetoothService::refresh() {
         m_hasStateSnapshot = true;
         emitState(origin);
         emitDevices();
-        // Startup and resume are the only callers; a pass that is already queued or running is kept.
+        // Startup, resume and a new BlueZ are the only callers; a pass that is already queued or running is kept.
         if (m_state.powered) {
           requestConnectPass();
         } else {
