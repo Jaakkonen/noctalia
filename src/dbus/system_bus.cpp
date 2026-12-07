@@ -3,7 +3,9 @@
 #include "core/log.h"
 
 #include <chrono>
+#include <format>
 #include <string>
+#include <utility>
 
 namespace {
   constexpr Logger kLog("system_bus");
@@ -74,6 +76,25 @@ bool SystemBus::isNameOwner(std::string_view name, std::string_view sender) cons
     kLog.debug("GetNameOwner({}) failed: {}", name, e.what());
     return false;
   }
+}
+
+sdbus::Slot SystemBus::watchNameOwner(std::string_view name, NameOwnerCallback callback) {
+  // arg0 makes the bus deliver only this name's changes instead of every NameOwnerChanged on the system bus.
+  const std::string rule = std::format(
+      "type='signal',sender='{0}',path='{1}',interface='{0}',member='NameOwnerChanged',arg0='{2}'", kDbusInterface,
+      kDbusPath.c_str(), name
+  );
+  return m_connection->addMatch(
+      rule,
+      [callback = std::move(callback)](sdbus::Message message) {
+        std::string changedName;
+        std::string oldOwner;
+        std::string newOwner;
+        message >> changedName >> oldOwner >> newOwner;
+        callback(oldOwner, newOwner);
+      },
+      sdbus::return_slot
+  );
 }
 
 void SystemBus::processPendingEvents() {

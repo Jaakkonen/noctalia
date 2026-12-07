@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <sdbus-c++/TypeTraits.h>
 #include <set>
 #include <string>
 #include <string_view>
@@ -146,7 +147,7 @@ private:
   struct PendingAccessPointActivation;
 
   SystemBus& m_bus;
-  std::unique_ptr<sdbus::IProxy> m_busDaemon; // NameOwnerChanged watch for NetworkManager.
+  sdbus::Slot m_nmOwnerWatch;
   std::unique_ptr<sdbus::IProxy> m_nm;
   std::unique_ptr<sdbus::IProxy> m_activeConnection;
   std::unique_ptr<sdbus::IProxy> m_activeDevice;

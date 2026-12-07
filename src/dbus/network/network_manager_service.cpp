@@ -39,9 +39,6 @@ namespace {
   constexpr auto kNmAccessPointInterface = "org.freedesktop.NetworkManager.AccessPoint";
   constexpr auto k_nmIp4ConfigInterface = "org.freedesktop.NetworkManager.IP4Config";
   constexpr auto kPropertiesInterface = "org.freedesktop.DBus.Properties";
-  const sdbus::ServiceName kDbusBusName{"org.freedesktop.DBus"};
-  const sdbus::ObjectPath kDbusObjectPath{"/org/freedesktop/DBus"};
-  constexpr auto kDbusInterface = "org.freedesktop.DBus";
 
   using ConnectionSettings = std::map<std::string, std::map<std::string, sdbus::Variant>>;
   using VariantMap = std::map<std::string, sdbus::Variant>;
@@ -223,31 +220,25 @@ NetworkManagerService::NetworkManagerService(SystemBus& bus) : m_bus(bus) {
   m_lifetimeToken = std::make_shared<int>(0);
   // NetworkManager can start after the shell or restart mid-session. Follow its bus name instead of
   // fixing availability at construction, or a shell started while it is down never shows a network.
-  m_busDaemon = sdbus::createProxy(m_bus.connection(), kDbusBusName, kDbusObjectPath);
-  m_busDaemon->uponSignal("NameOwnerChanged")
-      .onInterface(kDbusInterface)
-      .call([this](const std::string& name, const std::string& oldOwner, const std::string& newOwner) {
-        if (name != kNmBusName) {
-          return;
-        }
-        if (newOwner.empty()) {
-          kLog.info("NetworkManager left the bus");
-          detach();
-          return;
-        }
-        // Already attached to this owner when the constructor saw it before the signal arrived.
-        if (oldOwner.empty() && available()) {
-          return;
-        }
-        kLog.info("NetworkManager appeared on the bus");
-        detach();
-        try {
-          attach();
-        } catch (const sdbus::Error& e) {
-          kLog.warn("NetworkManager attach failed: {}", e.what());
-          detach();
-        }
-      });
+  m_nmOwnerWatch = m_bus.watchNameOwner(kNmBusName, [this](const std::string& oldOwner, const std::string& newOwner) {
+    if (newOwner.empty()) {
+      kLog.info("NetworkManager left the bus");
+      detach();
+      return;
+    }
+    // Already attached to this owner when the constructor saw it before the signal arrived.
+    if (oldOwner.empty() && available()) {
+      return;
+    }
+    kLog.info("NetworkManager appeared on the bus");
+    detach();
+    try {
+      attach();
+    } catch (const sdbus::Error& e) {
+      kLog.warn("NetworkManager attach failed: {}", e.what());
+      detach();
+    }
+  });
 
   if (bus.nameHasOwner(kNmBusName)) {
     attach();

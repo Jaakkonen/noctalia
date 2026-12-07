@@ -36,9 +36,6 @@ namespace {
   const sdbus::ServiceName kNmBusName{"org.freedesktop.NetworkManager"};
   const sdbus::ObjectPath kAgentManagerObjectPath{"/org/freedesktop/NetworkManager/AgentManager"};
   constexpr auto kAgentManagerInterface = "org.freedesktop.NetworkManager.AgentManager";
-  const sdbus::ServiceName kDbusBusName{"org.freedesktop.DBus"};
-  const sdbus::ObjectPath kDbusObjectPath{"/org/freedesktop/DBus"};
-  constexpr auto kDbusInterface = "org.freedesktop.DBus";
 
   constexpr std::uint32_t kNmSecretAgentGetSecretsFlagAllowInteraction = 0x1;
   constexpr std::uint32_t kNmSecretAgentGetSecretsFlagRequestNew = 0x2;
@@ -107,7 +104,7 @@ namespace {
 struct NetworkSecretAgent::Impl {
   SystemBus& bus;
   std::unique_ptr<sdbus::IObject> object;
-  std::unique_ptr<sdbus::IProxy> nameWatcher;
+  sdbus::Slot nmOwnerWatch;
   bool registered = false;
   RequestCallback requestCallback;
   std::optional<sdbus::Result<SecretsDict>> pendingResult;
@@ -428,11 +425,9 @@ NetworkSecretAgent::NetworkSecretAgent(SystemBus& bus) : m_impl(std::make_unique
       )
       .forInterface(kAgentInterface);
 
-  m_impl->nameWatcher = sdbus::createProxy(bus.connection(), kDbusBusName, kDbusObjectPath);
-  m_impl->nameWatcher->uponSignal("NameOwnerChanged")
-      .onInterface(kDbusInterface)
-      .call([this](const std::string& name, const std::string& oldOwner, const std::string& newOwner) {
-        if (name != kNmBusName || (oldOwner.empty() && !newOwner.empty() && m_impl->registered)) {
+  m_impl->nmOwnerWatch =
+      bus.watchNameOwner(kNmBusName, [this](const std::string& oldOwner, const std::string& newOwner) {
+        if (oldOwner.empty() && !newOwner.empty() && m_impl->registered) {
           return;
         }
         m_impl->registered = false;
@@ -450,7 +445,7 @@ NetworkSecretAgent::~NetworkSecretAgent() {
   if (m_impl == nullptr) {
     return;
   }
-  m_impl->nameWatcher.reset();
+  m_impl->nmOwnerWatch.reset();
   m_impl->rejectPending(kAgentCanceledError, "agent shutting down");
   if (!m_impl->registered) {
     return;
