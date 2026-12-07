@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <sdbus-c++/TypeTraits.h>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -217,6 +218,7 @@ private:
 
   SystemBus& m_bus;
   std::unique_ptr<sdbus::IProxy> m_upowerProxy;
+  sdbus::Slot m_ownerWatch;
   std::unique_ptr<sdbus::IProxy> m_displayDeviceProxy;
   std::string m_displayDevicePath;
   std::vector<TrackedDevice> m_devices;

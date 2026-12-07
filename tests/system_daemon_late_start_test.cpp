@@ -2,10 +2,12 @@
 #include "dbus/bluetooth/bluetooth_service.h"
 #include "dbus/power/power_profiles_service.h"
 #include "dbus/system_bus.h"
+#include "dbus/upower/upower_service.h"
 #include "tests/test_check.h"
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -209,6 +211,48 @@ namespace {
     waitFor(bus, [&] { return service.activeProfile() == "power-saver"; });
   }
 
+  std::unique_ptr<FakeDaemon> startUpower(const std::string& batteryModel) {
+    const sdbus::ObjectPath batteryPath{"/org/freedesktop/UPower/devices/battery_BAT0"};
+    auto upower = std::make_unique<FakeDaemon>();
+    upower->object("/org/freedesktop/UPower")
+        .addVTable(
+            sdbus::registerMethod("EnumerateDevices").implementedAs([batteryPath] {
+              return std::vector<sdbus::ObjectPath>{batteryPath};
+            }),
+            sdbus::registerMethod("GetDisplayDevice").implementedAs([] { return sdbus::ObjectPath{"/"}; }),
+            sdbus::registerProperty("OnBattery").withGetter([] { return true; })
+        )
+        .forInterface("org.freedesktop.UPower");
+    upower->object(batteryPath)
+        .addVTable(
+            sdbus::registerProperty("Model").withGetter([batteryModel] { return batteryModel; }),
+            sdbus::registerProperty("Type").withGetter([] { return std::uint32_t{2}; }),
+            sdbus::registerProperty("PowerSupply").withGetter([] { return true; }),
+            sdbus::registerProperty("IsPresent").withGetter([] { return true; }),
+            sdbus::registerProperty("Percentage").withGetter([] { return 60.0; })
+        )
+        .forInterface("org.freedesktop.UPower.Device");
+    upower->start("org.freedesktop.UPower");
+    return upower;
+  }
+
+  void upowerFollowsDaemon() {
+    SystemBus bus;
+    UPowerService service(bus);
+    TEST_CHECK(service.batteryDevices().empty());
+
+    auto modelIs = [&](const std::string& model) {
+      const auto devices = service.batteryDevices();
+      return devices.size() == 1 && devices.front().model == model;
+    };
+    auto upower = startUpower("first");
+    waitFor(bus, [&] { return modelIs("first"); });
+
+    upower.reset();
+    upower = startUpower("second");
+    waitFor(bus, [&] { return modelIs("second"); });
+  }
+
 } // namespace
 
 int main() {
@@ -216,5 +260,6 @@ int main() {
   bluetoothAgentFollowsBluez();
   bluetoothServiceFollowsBluez();
   powerProfilesFollowDaemon();
+  upowerFollowsDaemon();
   return 0;
 }

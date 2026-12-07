@@ -335,6 +335,14 @@ UPowerService::UPowerService(SystemBus& bus) : m_bus(bus) {
     rescanDevices();
   });
 
+  // UPower can start after the shell or restart under it: enumerate its devices again from each new owner.
+  m_ownerWatch =
+      m_bus.watchNameOwner(kUpowerBusName, [this](const std::string& /*oldOwner*/, const std::string& newOwner) {
+        if (!newOwner.empty()) {
+          rescanDevices();
+        }
+      });
+
   if (SysUtils::isEnvFlagOn("NOCTALIA_DUMMY_BATTERY")) {
     m_dummyDevice = makeDummyBatteryDevice();
     kLog.info("dummy battery enabled ({:.0F}% discharging)", m_dummyDevice->state.percentage);
