@@ -3,7 +3,9 @@
 #include "core/log.h"
 
 #include <chrono>
+#include <format>
 #include <string>
+#include <utility>
 
 namespace {
   constexpr Logger kLog("system_bus");
@@ -62,6 +64,11 @@ bool SystemBus::systemdUnitEnabled(std::string_view unit) const {
 
 // Directed signals reach the handler even when another peer sent them, so callers check the sender here.
 bool SystemBus::isNameOwner(std::string_view name, std::string_view sender) const {
+  const std::string owner = nameOwner(name);
+  return !owner.empty() && owner == sender;
+}
+
+std::string SystemBus::nameOwner(std::string_view name) const {
   try {
     auto proxy = sdbus::createProxy(*m_connection, kDbusName, kDbusPath);
     std::string owner;
@@ -69,11 +76,30 @@ bool SystemBus::isNameOwner(std::string_view name, std::string_view sender) cons
         .onInterface(kDbusInterface)
         .withArguments(std::string{name})
         .storeResultsTo(owner);
-    return owner == sender;
+    return owner;
   } catch (const sdbus::Error& e) {
     kLog.debug("GetNameOwner({}) failed: {}", name, e.what());
-    return false;
+    return {};
   }
+}
+
+sdbus::Slot SystemBus::watchNameOwner(std::string_view name, NameOwnerCallback callback) {
+  // arg0 makes the bus deliver only this name's changes instead of every NameOwnerChanged on the system bus.
+  const std::string rule = std::format(
+      "type='signal',sender='{0}',path='{1}',interface='{0}',member='NameOwnerChanged',arg0='{2}'", kDbusInterface,
+      kDbusPath.c_str(), name
+  );
+  return m_connection->addMatch(
+      rule,
+      [callback = std::move(callback)](sdbus::Message message) {
+        std::string changedName;
+        std::string oldOwner;
+        std::string newOwner;
+        message >> changedName >> oldOwner >> newOwner;
+        callback(oldOwner, newOwner);
+      },
+      sdbus::return_slot
+  );
 }
 
 void SystemBus::processPendingEvents() {
