@@ -1,10 +1,12 @@
 #include "dbus/bluetooth/bluetooth_agent.h"
+#include "dbus/power/power_profiles_service.h"
 #include "dbus/system_bus.h"
 #include "tests/test_check.h"
 
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <map>
 #include <memory>
 #include <sdbus-c++/sdbus-c++.h>
 #include <semaphore>
@@ -136,9 +138,44 @@ namespace {
     TEST_CHECK(manager.unregistrations == 1);
   }
 
+  std::unique_ptr<FakeDaemon> startPowerProfiles(const std::string& activeProfile) {
+    using Profile = std::map<std::string, sdbus::Variant>;
+    auto daemon = std::make_unique<FakeDaemon>();
+    daemon->object("/org/freedesktop/UPower/PowerProfiles")
+        .addVTable(
+            sdbus::registerProperty("ActiveProfile").withGetter([activeProfile] { return activeProfile; }),
+            sdbus::registerProperty("PerformanceInhibited").withGetter([] { return std::string{}; }),
+            sdbus::registerProperty("Profiles").withGetter([] {
+              return std::vector<Profile>{
+                  Profile{{"Profile", sdbus::Variant{std::string{"power-saver"}}}},
+                  Profile{{"Profile", sdbus::Variant{std::string{"balanced"}}}},
+              };
+            })
+        )
+        .forInterface("org.freedesktop.UPower.PowerProfiles");
+    daemon->start("org.freedesktop.UPower.PowerProfiles");
+    return daemon;
+  }
+
+  void powerProfilesFollowDaemon() {
+    SystemBus bus;
+    PowerProfilesService service(bus);
+    settle(bus);
+    TEST_CHECK(!service.hasStateSnapshot());
+
+    auto daemon = startPowerProfiles("balanced");
+    waitFor(bus, [&] { return service.activeProfile() == "balanced"; });
+    TEST_CHECK(service.profiles().size() == 2);
+
+    daemon.reset();
+    daemon = startPowerProfiles("power-saver");
+    waitFor(bus, [&] { return service.activeProfile() == "power-saver"; });
+  }
+
 } // namespace
 
 int main() {
   bluetoothAgentFollowsBluez();
+  powerProfilesFollowDaemon();
   return 0;
 }
