@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <sdbus-c++/TypeTraits.h>
 #include <span>
 #include <string>
 #include <string_view>
@@ -66,6 +67,7 @@ private:
 
   SystemBus& m_bus;
   std::unique_ptr<sdbus::IProxy> m_proxy;
+  sdbus::Slot m_ownerWatch;
   std::shared_ptr<int> m_lifetimeToken = std::make_shared<int>(0);
   PowerProfilesState m_state;
   std::optional<std::string> m_pendingLocalActiveProfile;

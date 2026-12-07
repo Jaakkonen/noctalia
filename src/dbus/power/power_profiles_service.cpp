@@ -170,6 +170,13 @@ PowerProfilesService::PowerProfilesService(SystemBus& bus) : m_bus(bus) {
           refresh();
         }
       });
+  // The daemon sends no PropertiesChanged when it starts, so read its state when it appears or restarts.
+  m_ownerWatch =
+      m_bus.watchNameOwner(kPowerProfilesBusName, [this](const std::string& /*oldOwner*/, const std::string& newOwner) {
+        if (!newOwner.empty()) {
+          refresh();
+        }
+      });
 
   refresh();
 }
