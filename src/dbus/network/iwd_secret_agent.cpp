@@ -6,6 +6,7 @@
 #include <optional>
 #include <sdbus-c++/IConnection.h>
 #include <sdbus-c++/IObject.h>
+#include <sdbus-c++/IProxy.h>
 #include <sdbus-c++/MethodResult.h>
 #include <sdbus-c++/Types.h>
 #include <sdbus-c++/VTableItems.h>
@@ -30,10 +31,46 @@ namespace {
 struct IwdSecretAgent::Impl {
   SystemBus& bus;
   std::unique_ptr<sdbus::IObject> object;
+  sdbus::Slot iwdOwnerWatch;
+  // RegisterAgent was sent to the current iwd owner.
+  bool registered = false;
   RequestCallback requestCallback;
   std::optional<sdbus::Result<std::string>> pendingResult;
+  // Last, so a pending reply is dropped before the state it touches.
+  std::unique_ptr<sdbus::IProxy> agentManager;
 
   explicit Impl(SystemBus& b) : bus(b) {}
+
+  void registerAgent() {
+    registered = true;
+    try {
+      agentManager->callMethodAsync("RegisterAgent")
+          .onInterface(kAgentManagerInterface)
+          .withArguments(kAgentObjectPath)
+          .uponReplyInvoke([](std::optional<sdbus::Error> error) { // NOLINT(performance-unnecessary-value-param)
+            if (error) {
+              kLog.warn("iwd secret agent registration failed: {}", error->what());
+              return;
+            }
+            kLog.info("registered iwd secret agent at {}", std::string(kAgentObjectPath));
+          });
+    } catch (const sdbus::Error& e) {
+      kLog.warn("iwd secret agent registration failed: {}", e.what());
+    }
+  }
+
+  // iwd forgets its agent when it stops, so follow its bus name and register with each new owner.
+  void onIwdOwnerChanged(const std::string& oldOwner, const std::string& newOwner) {
+    // The constructor already registered with an owner it saw before this signal arrived.
+    if (oldOwner.empty() && !newOwner.empty() && registered) {
+      return;
+    }
+    registered = false;
+    cancelPending("iwd owner changed");
+    if (!newOwner.empty()) {
+      registerAgent();
+    }
+  }
 
   void onRequestPassphrase(sdbus::Result<std::string>&& result, const sdbus::ObjectPath& networkPath) {
     if (pendingResult.has_value()) {
@@ -94,15 +131,13 @@ IwdSecretAgent::IwdSecretAgent(SystemBus& bus) : m_impl(std::make_unique<Impl>(b
       )
       .forInterface(kAgentInterface);
 
-  // Register with iwd's agent manager.
-  try {
-    auto agentManager = sdbus::createProxy(bus.connection(), kIwdBusName, kAgentManagerObjectPath);
-    agentManager->callMethod("RegisterAgent")
-        .onInterface(kAgentManagerInterface)
-        .withArguments(sdbus::ObjectPath{kAgentObjectPath});
-    kLog.info("registered iwd secret agent at {}", std::string(kAgentObjectPath));
-  } catch (const sdbus::Error& e) {
-    kLog.warn("iwd secret agent registration failed: {}", e.what());
+  m_impl->agentManager = sdbus::createProxy(bus.connection(), kIwdBusName, kAgentManagerObjectPath);
+  m_impl->iwdOwnerWatch =
+      bus.watchNameOwner(kIwdBusName, [this](const std::string& oldOwner, const std::string& newOwner) {
+        m_impl->onIwdOwnerChanged(oldOwner, newOwner);
+      });
+  if (bus.nameHasOwner(kIwdBusName)) {
+    m_impl->registerAgent();
   }
 }
 
@@ -110,12 +145,15 @@ IwdSecretAgent::~IwdSecretAgent() {
   if (m_impl == nullptr) {
     return;
   }
+  m_impl->iwdOwnerWatch.reset();
   m_impl->cancelPending("agent shutting down");
+  if (!m_impl->registered) {
+    return;
+  }
   try {
-    auto agentManager = sdbus::createProxy(m_impl->bus.connection(), kIwdBusName, kAgentManagerObjectPath);
-    agentManager->callMethod("UnregisterAgent")
+    m_impl->agentManager->callMethod("UnregisterAgent")
         .onInterface(kAgentManagerInterface)
-        .withArguments(sdbus::ObjectPath{kAgentObjectPath});
+        .withArguments(kAgentObjectPath);
   } catch (const sdbus::Error& e) {
     kLog.debug("iwd secret agent unregister failed: {}", e.what());
   }

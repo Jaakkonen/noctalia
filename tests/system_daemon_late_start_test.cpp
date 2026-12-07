@@ -1,5 +1,6 @@
 #include "dbus/bluetooth/bluetooth_agent.h"
 #include "dbus/bluetooth/bluetooth_service.h"
+#include "dbus/network/iwd_secret_agent.h"
 #include "dbus/power/power_profiles_service.h"
 #include "dbus/system_bus.h"
 #include "dbus/upower/upower_service.h"
@@ -253,6 +254,32 @@ namespace {
     waitFor(bus, [&] { return modelIs("second"); });
   }
 
+  void iwdSecretAgentFollowsIwd() {
+    SystemBus bus;
+    std::atomic<int> registrations = 0;
+    auto startIwd = [&] {
+      auto iwd = std::make_unique<FakeDaemon>();
+      iwd->object("/net/connman/iwd")
+          .addVTable(
+              sdbus::registerMethod("RegisterAgent").implementedAs([&](const sdbus::ObjectPath&) { ++registrations; }),
+              sdbus::registerMethod("UnregisterAgent").implementedAs([](const sdbus::ObjectPath&) {})
+          )
+          .forInterface("net.connman.iwd.AgentManager");
+      iwd->start("net.connman.iwd");
+      return iwd;
+    };
+
+    IwdSecretAgent agent(bus);
+    settle(bus);
+    auto iwd = startIwd();
+    waitFor(bus, [&] { return registrations == 1; });
+
+    // iwd forgets its agent when it stops; the next iwd gets it again.
+    iwd.reset();
+    iwd = startIwd();
+    waitFor(bus, [&] { return registrations == 2; });
+  }
+
 } // namespace
 
 int main() {
@@ -261,5 +288,6 @@ int main() {
   bluetoothServiceFollowsBluez();
   powerProfilesFollowDaemon();
   upowerFollowsDaemon();
+  iwdSecretAgentFollowsIwd();
   return 0;
 }
